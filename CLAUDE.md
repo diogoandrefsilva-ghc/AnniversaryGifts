@@ -32,23 +32,34 @@ schema **`anniversarygifts`**.
   Prendas · **Dívidas** · **O sorteio** · Sorteio (o separador) · **A prenda (ver)** · **A prenda
   (registar/editar)** · **O vinho: procurar informação** · **Pagamentos** ·
   Definições · Notificações push · Auth · Init.
-- `style.css` — todo o CSS. Paleta de **festa** (violeta `--pri`, coral,
-  amarelo `--sol`) e fonte Nunito — **de propósito longe do bordô/dourado**
-  das apps de vinhos: já havia várias assim, e o dono quis variar. Não
-  voltar a puxar isto para o estilo da Garrafeira.
+- `style.css` — todo o CSS. Paleta de **festa**: **petróleo** `--pri`
+  (#0e7f83, escuro #0b3d44), **coral** e **amarelo** `--sol`, fonte Nunito —
+  **de propósito longe do bordô/dourado** das apps de vinhos: já havia várias
+  assim, e o dono quis variar. Não voltar a puxar isto para o estilo da
+  Garrafeira. Até 26/11/2026 era **violeta**; o dono cansou-se do roxo e
+  escolheu esta entre três (petróleo & coral, azul & laranja, tangerina &
+  azul-noite) — não voltar ao roxo. **A paleta toda vive no `:root`**
+  (incluindo os tons das sombras e véus, `--tinta`, `--escuro`, `--bg-rgb`):
+  mudar de cores é mudar esse bloco (e o `theme-color` do
+  `index.html`/`manifest.json`). Cor escrita à mão fora do `:root` = não.
 - `sw.js` — service worker (cache + push). **Sobe `CACHE_NAME`** sempre que
   mexeres em `app.js`, `style.css` ou `index.html`.
 - `db/schema.sql` — o schema inteiro, idempotente. `db/seed-amigos.sql` —
   primeira lista de amigos, copiada de `splitbill.amigo_users`.
 - `prendas-notificar.ts`, `prendas-vinho.ts` — Edge Functions (Deno). **Não
   correm no site**: `supabase functions deploy <nome>`.
-- `icone-original.png` / `icone-transparente.png` — o ícone (garrafa +
-  prenda), escolhido pelo dono, nas duas versões que ele deu. São as FONTES:
-  `icon-512.png` e `apple-touch-icon.png` (ícone da app, precisa de fundo)
-  saem do original, recortado ao miolo sem a moldura clara (quadrado de
-  1040 px centrado em 627,625); `logo.png` (cabeçalho, separador Prendas,
-  splash, login) sai do transparente, aparado ao desenho. Tudo num canvas
-  do Chromium — ícone novo = refazer a partir das fontes, não à mão.
+- `icone.svg` — o logo (26/11/2026, escolhido pelo dono entre três): a
+  **garrafa com laço** coral, coração no rótulo e confettis, desenho plano
+  nas cores da paleta. É a FONTE: `logo.png` (cabeçalho, separador Prendas,
+  splash, login; 512 px transparente) e `icon-512.png`/`apple-touch-icon.png`
+  (ícone da app: fundo menta claro em degradê, o desenho a 62% da altura —
+  "maskable" corta a um círculo de 80%) saem dele num canvas do Chromium.
+  Logo novo = mudar o SVG e refazer os três; nunca retocar um PNG à mão. No
+  splash e no login o logo vai num quadrado claro (a garrafa é escura e
+  perdia-se no degradê). O logo de antes (garrafa + prenda 3D, violeta) e as
+  fontes dele (`icone-original.png`, `icone-transparente.png`) estão no
+  histórico do git. O iPhone não atualiza o ícone de uma app já instalada:
+  para o ícone novo, tirar do ecrã principal e voltar a adicionar.
 - **Cada `<img>` leva `width`/`height` no próprio HTML, e o CSS/JS vão com
   `?v=N` no link.** Já aconteceu: o iPhone apanhou o `index.html` novo com o
   `style.css` antigo (o CDN do GitHub Pages guarda ~10 min) e os logos
@@ -268,6 +279,36 @@ eu) · a próxima prenda que EU compro · a
 pede ação (pagamentos para confirmar, aniversários por registar). O dono
 gosta de inícios assim, com cartões grandes — lista nova vai por baixo ou
 para outro separador, não entre os cartões.
+
+## O separador Dívidas: "A minha conta" e "O grupo" (26/11/2026)
+O dono: "é confuso quem deve o quê a quem — se calhar é só a mim porque sou
+admin". Era: as linhas de TODOS tinham "Recebi" e 🔔 para o admin (que pode
+gerir qualquer prenda), e pareciam dívidas dele; o cabeçalho dizia "pago por
+X" sem dizer que X é a quem se deve.
+- **A minha conta** (abre por defeito): "Deves" / "Devem-te" em grande; "Tu
+  deves" com uma linha por prenda — "Ao **X** · prenda do Y" — e o "Já
+  paguei"; "Devem-te" por prenda que comprei, com Recebi/🔔 ou, se a pessoa
+  declarou, Aceitar/Recusar ali mesmo.
+- **O grupo**: só para VER — o saldo de cada um e, prenda a prenda, "O X
+  comprou a garrafa · faltam N pagar-lhe", sem botões. Gerir a dívida de
+  outro (o admin) faz-se na folha da prenda, onde o botão diz **"Marcar
+  pago"** quando não fui eu que comprei (só "Recebi" para quem recebeu).
+- **Botões numa lista de dívidas = só nas linhas que são minhas.** Não voltar
+  a pôr os de gestão em todas as linhas.
+
+## A barra a meio do ecrã (iPhone, iOS 26)
+Bug do WebKit sem correção da Apple (developer.apple.com/forums/thread/800125,
+ainda na beta do iOS 27): depois de o teclado fechar, o `visualViewport` às
+vezes não volta ao sítio e tudo o que é `position: fixed` fica preso à janela
+antiga — a tabbar a meio do ecrã e o topo escondido. Três defesas, no fim do
+`app.js` (`_tabbarRepor`, `_vvAcertar`): esconder a tabbar com um campo
+focado; ao fechar o teclado, um empurrão de 1 px no scroll; e, **só na app
+instalada e só sem teclado**, medir a diferença entre a janela e o
+visualViewport (em relação à base medida ao abrir) e compensá-la no CSS com
+`--vv-cima` (topo) e `--vv-baixo` (tabbar, folha, fundo, toast). Elemento
+fixo novo = usa estas variáveis também. A folha fechada fica `visibility:
+hidden` para não espreitar se a janela estiver trocada. Não dá para testar
+no Chromium — se voltar a acontecer, é aqui.
 
 ## O preço e "quem já pagou"
 - **O preço é SEMPRE opcional.** Registar a garrafa e gerir as contas pela
