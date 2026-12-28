@@ -350,6 +350,29 @@ BEGIN
 END;
 $$;
 
+-- "Já recebi a prenda" — quem faz anos, na prenda que já está registada. É a
+-- ÚNICA coisa que pode fazer na sua antes de a receber: passa-a a `entregue`
+-- (e a surpresa acaba, ver eventos_v). Existe porque o estado dependia de
+-- quem comprou voltar lá depois dos anos, e uma garrafa entregue em setembro
+-- ainda era surpresa em dezembro. Só o próprio: os outros usam a
+-- guardar_evento, como sempre.
+CREATE OR REPLACE FUNCTION anniversarygifts.receber_prenda(p_id bigint) RETURNS void
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = anniversarygifts, public
+AS $$
+DECLARE r anniversarygifts.eventos%ROWTYPE;
+BEGIN
+  SELECT * INTO r FROM anniversarygifts.eventos WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Esta prenda já não existe.'; END IF;
+  IF NOT coalesce(anniversarygifts.eu() = r.aniversariante, false) THEN
+    RAISE EXCEPTION 'Só quem faz anos pode dizer que já recebeu a prenda.';
+  END IF;
+  IF r.estado = 'entregue' THEN RETURN; END IF;
+  UPDATE anniversarygifts.eventos
+     SET estado = 'entregue', atualizado_por = anniversarygifts.meu_email(), atualizado_em = now()
+   WHERE id = p_id;
+END;
+$$;
+
 -- "Já paguei" — declarado por quem deve (ou pelo admin em nome de alguém).
 CREATE OR REPLACE FUNCTION anniversarygifts.declarar_pagamento(
   p_evento bigint, p_valor numeric, p_devedor text DEFAULT NULL, p_nota text DEFAULT NULL
@@ -601,7 +624,8 @@ CREATE POLICY push_propria ON anniversarygifts.push_subscriptions
 --   · a `dividas` passou a `security_invoker = false` pela mesma razão (lê a
 --     `eventos`), com o `is_allowed()` lá dentro;
 --   · a `guardar_evento` recusa que quem faz anos registe ou mexa na sua
---     própria prenda antes de a receber (nem o admin).
+--     própria prenda antes de a receber (nem o admin). Só pode dizer que já
+--     a recebeu (`receber_prenda`), e aí passa a vê-la.
 -- O estado "por comprar" saiu (a pedido do dono): a prenda regista-se quando
 -- a garrafa já foi comprada — "comprado" já serve para receber as partes.
 -- =====================================================================

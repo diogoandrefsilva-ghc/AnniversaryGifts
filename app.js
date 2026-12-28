@@ -494,6 +494,13 @@ function renderInicio() {
     // Os quatro cartões grandes: o que se quer saber ao abrir a app.
     html += `<div class="hero">${cartaoProximoAnos(prox)}${cartaoMinhaCompra(prox)}${cartaoUltimaRecebida()}${cartaoMinhaConta()}</div>`;
 
+    // A minha prenda já foi comprada e o dia já chegou: recebi-a? (Antes do
+    // dia o botão está só na folha da prenda — aqui era convidar a espreitar.)
+    html += eventos.filter(e => e.vinho_oculto && e.data <= h).map(e => `
+      <h2 class="sec">A tua prenda</h2>
+      <div class="cartao"><p class="f-texto">🎁 A garrafa dos teus anos (${fmtData(e.data)}) já está na app. Se já ta deram, diz aqui e ficas a ver qual é.</p>
+        <button class="btn prim largo" onclick="receberPrenda(${e.id})">Já recebi a prenda</button></div>`).join('');
+
     // Pagamentos que me declararam e esperam por mim.
     const conf = pagamentosParaConfirmar();
     if (conf.length) {
@@ -791,6 +798,7 @@ function folhaEvento(id) {
     // A quem faz anos, antes de a receber: nem a garrafa, nem quem a comprou,
     // nem a divisão (quem lá falta é quem comprou) — o servidor já não as manda.
     if (ev.vinho_oculto) return html + `<div class="cartao vazio-vinho">${SURPRESA}.</div>
+      <button class="btn prim largo" onclick="receberPrenda(${ev.id})">Já recebi a prenda</button>
       <div class="f-acoes"><button class="btn ghost" onclick="fecharFolha()">Fechar</button></div>`;
 
     // O vinho
@@ -842,6 +850,19 @@ function folhaEvento(id) {
       </div>`;
     if (!gerir) html += `<p class="f-rodape">Quem mexe nesta prenda é o ${esc(ev.responsavel)} (ou o admin).</p>`;
     return html;
+}
+// "Já recebi a prenda": só quem faz anos, na sua (o servidor confirma). Passa
+// a "Entregue" e a folha mostra logo a garrafa — por isso pergunta primeiro.
+async function receberPrenda(id) {
+    const ok = await confirmar('Já recebeste a prenda?', 'Confirma só se já tens a garrafa contigo: a app mostra-te logo <b>qual é</b> e <b>quem ta deu</b>, e acaba-se a surpresa.', 'Já recebi');
+    if (!ok) return;
+    try {
+        await rpc('receber_prenda', { p_id: id });
+        await carregarDados();
+        if (!_folhas.length) abrirEvento(id);
+        renderTudo();
+        toast('🎁 Boa garrafa!');
+    } catch (e) { toast('⚠️ ' + e.message, false); }
 }
 // O que se divide numa prenda: o preço, ou menos se ficou acima do limite.
 function valorADividir(ev) { return ev.valor_dividir != null ? ev.valor_dividir : (ev.valor || 0); }

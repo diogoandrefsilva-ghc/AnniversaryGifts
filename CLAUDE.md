@@ -75,7 +75,7 @@ schema **`anniversarygifts`**.
 - **Escritas em `eventos` e `pagamentos` só por RPC SECURITY DEFINER**
   (`guardar_evento`, `apagar_evento`, `declarar_pagamento`,
   `registar_recebido`, `resolver_pagamento`, `anular_pagamento`,
-  `marcar_pago`). As regras
+  `marcar_pago`, `receber_prenda`). As regras
   vivem lá, num sítio só. Resumo: regista/edita a prenda **quem compra ou o
   admin**; quem compra não muda o aniversariante nem passa a
   responsabilidade (isso é do admin); declara quem deve; aceita/recusa quem
@@ -253,6 +253,13 @@ outros passam a ver essa informação."
   (`guardar_evento` recusa registar e alterar): a app recebe a ficha vazia,
   e gravar por cima apagava a garrafa. `podeGerirEvento`/
   `podeRegistarAniversario` escondem os botões pelo mesmo motivo.
+- **"Já recebi a prenda" (28/12/2026)** é a única coisa que quem faz anos
+  pode fazer na sua prenda antes de a ver: a `receber_prenda` passa-a a
+  `entregue`. O estado dependia de quem comprou voltar à app depois dos
+  anos, e não voltava — a garrafa do Filipe, dada em setembro, ainda era
+  surpresa em dezembro. O botão está na folha da prenda assim que ela é
+  registada, e no Início só a partir do dia (antes era convidar a
+  espreitar). Pergunta sempre primeiro, porque mostra logo a garrafa.
 - Sítio novo que leia prendas = lê a `eventos_v`, nunca a `eventos`. As
   Edge Functions leem a tabela com a service role e **não podem pôr o vinho
   num aviso** que chegue a quem faz anos.
