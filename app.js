@@ -390,6 +390,16 @@ function podeGerirEvento(ev) { return !ev.vinho_oculto && (AC.admin || (!!AC.eu 
 // `x` é um aniversário ({nome, data, ano}): quem o regista é quem lhe compra
 // a prenda (pelo sorteio, ou pelo ciclo antes dele) — ou o admin.
 function podeRegistarAniversario(x) { return x.nome !== AC.eu && (AC.admin || (!!AC.eu && quemCompra(x).nome === AC.eu)); }
+// A MINHA prenda que ninguém registou: chegado o dia, registo eu o vinho que
+// recebi — e só o vinho (ver `registarRecebida`).
+function podeRegistarRecebida(x) { return !!AC.eu && x.nome === AC.eu && !x.evento && x.data <= hoje(); }
+function registouOProprio(ev) {
+    const a = amigo(ev.aniversariante);
+    return !!(a && a.email && ev.criado_por && a.email.toLowerCase() === ev.criado_por.toLowerCase());
+}
+function podeMexerNoVinhoRecebido(ev) {
+    return !!AC.eu && ev.aniversariante === AC.eu && ev.estado === 'entregue' && (!(ev.vinho || {}).nome || registouOProprio(ev));
+}
 
 /* ── NAVEGAÇÃO ──────────────────────────────────────────────────────────── */
 let _pagina = 'inicio';
@@ -494,6 +504,13 @@ function renderInicio() {
     // Os quatro cartões grandes: o que se quer saber ao abrir a app.
     html += `<div class="hero">${cartaoProximoAnos(prox)}${cartaoMinhaCompra(prox)}${cartaoUltimaRecebida()}${cartaoMinhaConta()}</div>`;
 
+    // A minha prenda já foi comprada e o dia já chegou: recebi-a? (Antes do
+    // dia o botão está só na folha da prenda — aqui era convidar a espreitar.)
+    html += eventos.filter(e => e.vinho_oculto && e.data <= h).map(e => `
+      <h2 class="sec">A tua prenda</h2>
+      <div class="cartao"><p class="f-texto">🎁 A garrafa dos teus anos (${fmtData(e.data)}) já está na app. Se já ta deram, diz aqui e ficas a ver qual é.</p>
+        <button class="btn prim largo" onclick="receberPrenda(${e.id})">Já recebi a prenda</button></div>`).join('');
+
     // Pagamentos que me declararam e esperam por mim.
     const conf = pagamentosParaConfirmar();
     if (conf.length) {
@@ -581,9 +598,10 @@ function linhaAniversario(x) {
     const n = diasEntre(hoje(), x.data);
     const quando = n >= 0 && n <= 60 ? quandoTexto(x.data) : fmtData(x.data);
     let acao = '';
+    const registar = podeRegistarAniversario(x) ? `novoEvento('${escJs(x.nome)}','${x.data}')` : podeRegistarRecebida(x) ? `registarRecebida('${x.data}')` : '';
     if (x.evento) acao = estadoPill(x.evento);
-    else if (podeRegistarAniversario(x)) acao = `<button class="btn mini prim" onclick="event.stopPropagation();novoEvento('${escJs(x.nome)}','${x.data}')">Registar</button>`;
-    const click = x.evento ? `abrirEvento(${x.evento.id})` : (podeRegistarAniversario(x) ? `novoEvento('${escJs(x.nome)}','${x.data}')` : '');
+    else if (registar) acao = `<button class="btn mini prim" onclick="event.stopPropagation();${registar}">Registar</button>`;
+    const click = x.evento ? `abrirEvento(${x.evento.id})` : registar;
     return `<div class="cartao linha"${click ? ` onclick="${click}"` : ''}>${avatar(x.nome)}
       <span class="ln-txt"><b>🎂 ${esc(x.nome)}</b><small>${esc(quando)} · compra ${quemCompraHTML(quemCompra(x))}</small></span>
       ${acao}</div>`;
@@ -791,15 +809,19 @@ function folhaEvento(id) {
     // A quem faz anos, antes de a receber: nem a garrafa, nem quem a comprou,
     // nem a divisão (quem lá falta é quem comprou) — o servidor já não as manda.
     if (ev.vinho_oculto) return html + `<div class="cartao vazio-vinho">${SURPRESA}.</div>
+      <button class="btn prim largo" onclick="receberPrenda(${ev.id})">Já recebi a prenda</button>
       <div class="f-acoes"><button class="btn ghost" onclick="fecharFolha()">Fechar</button></div>`;
 
     // O vinho
     html += v.nome ? vinhoFicha(v) : `<div class="cartao vazio-vinho">🍷 Garrafa ainda por escolher${gerir ? ' — <a href="#" onclick="editarEvento(' + ev.id + ');return false">escolher</a>' : ''}.</div>`;
+    if (!gerir && podeMexerNoVinhoRecebido(ev)) html += `<button class="btn ${v.nome ? 'ghost' : 'prim'} largo" onclick="corrigirRecebida(${ev.id})">${v.nome ? 'Corrigir o vinho' : 'Registar o vinho que recebi'}</button>`;
     if (gerir && v.nome) html += `<button class="btn ghost largo" id="btn-cat-${ev.id}" onclick="atualizarDoCatalogo(${ev.id})">🔄 Atualizar do catálogo</button>`;
 
     // A divisão
     html += `<h4 class="f-sec">Divisão</h4>`;
-    if (!ev.valor) {
+    if (!ev.valor && registouOProprio(ev)) {
+        html += `<p class="f-texto">✓ Saldada — quem a registou foi quem a recebeu, só com o vinho. Ninguém deve nada por esta prenda.</p>`;
+    } else if (!ev.valor) {
         html += `<p class="f-texto">Sem preço registado — ninguém deve nada por esta prenda. ${n} pessoa${n === 1 ? '' : 's'} a dividir: ${ev.participantes.map(esc).join(', ')}.</p>`;
     } else {
         const div = valorADividir(ev);
@@ -842,6 +864,19 @@ function folhaEvento(id) {
       </div>`;
     if (!gerir) html += `<p class="f-rodape">Quem mexe nesta prenda é o ${esc(ev.responsavel)} (ou o admin).</p>`;
     return html;
+}
+// "Já recebi a prenda": só quem faz anos, na sua (o servidor confirma). Passa
+// a "Entregue" e a folha mostra logo a garrafa — por isso pergunta primeiro.
+async function receberPrenda(id) {
+    const ok = await confirmar('Já recebeste a prenda?', 'Confirma só se já tens a garrafa contigo: a app mostra-te logo <b>qual é</b> e <b>quem ta deu</b>, e acaba-se a surpresa.', 'Já recebi');
+    if (!ok) return;
+    try {
+        await rpc('receber_prenda', { p_id: id });
+        await carregarDados();
+        if (!_folhas.length) abrirEvento(id);
+        renderTudo();
+        toast('🎁 Boa garrafa!');
+    } catch (e) { toast('⚠️ ' + e.message, false); }
 }
 // O que se divide numa prenda: o preço, ou menos se ficou acima do limite.
 function valorADividir(ev) { return ev.valor_dividir != null ? ev.valor_dividir : (ev.valor || 0); }
@@ -908,6 +943,45 @@ function editarEvento(id) {
     };
     abrirFolha(folhaForm);
 }
+/* O VINHO QUE RECEBI: há quem dê a garrafa e não queira saber da app. Quem a
+   recebeu regista-a ele, mas SÓ o vinho (e quem lha deu, que a prenda tem de
+   ter): sem preço, sem divisão, sem pagamentos — fica entregue e saldada. É o
+   mesmo formulário, com `recebida` (o ano) a esconder tudo o resto; grava
+   pela `registar_recebida`, que não aceita mais nada. */
+function registarRecebida(data) {
+    const x = _aniv(AC.eu, data);
+    _pesqMemoria = []; _procuraRelatorio = '';
+    _form = { id: null, recebida: x.ano, aniversariante: AC.eu, data, responsavel: quemCompra(x).nome || '', participantes: [], valor: '', notas: '', vinho: {}, pagos: [], pagosAntes: [] };
+    abrirFolha(folhaForm);
+}
+function corrigirRecebida(id) {
+    const ev = eventoPorId(id);
+    if (!ev) return;
+    _pesqMemoria = []; _procuraRelatorio = '';
+    _form = { id, recebida: ev.ano, aniversariante: ev.aniversariante, data: ev.data, responsavel: ev.responsavel, participantes: [], valor: '', notas: '', vinho: JSON.parse(JSON.stringify(ev.vinho || {})), pagos: [], pagosAntes: [] };
+    abrirFolha(folhaForm);
+}
+async function guardarRecebida() {
+    lerForm();
+    const f = _form;
+    if (!f.responsavel) { toast('Falta quem ta deu', false); return; }
+    if (!f.vinho.nome) { toast('Falta o nome do vinho', false); return; }
+    if (!f.vinho.origem) f.vinho.origem = 'manual';
+    const btn = document.getElementById('btn-guardar');
+    btn.disabled = true; btn.textContent = 'A guardar…';
+    try {
+        const id = await rpc('registar_recebida', { p_ano: f.recebida, p_responsavel: f.responsavel, p_vinho: f.vinho });
+        _procuraRelatorio = '';
+        await carregarDados();
+        fecharFolha();
+        if (!f.id) { fecharTodasFolhas(); abrirEvento(id); }
+        renderTudo();
+        toast('✓ Vinho guardado');
+    } catch (e) {
+        toast('⚠️ ' + e.message, false);
+        btn.disabled = false; btn.textContent = 'Guardar';
+    }
+}
 // Copia o que está nos campos para o `_form` (antes de qualquer redesenho).
 function lerForm() {
     if (!_form) return;
@@ -966,9 +1040,13 @@ function folhaForm() {
     const n = Math.max(1, _formParticipantes().length);
     const obrig = _formPrecoObrigatorio();
     return `
-      <h3 class="f-tit">${f.id ? 'Editar prenda' : 'Registar prenda'}</h3>
+      <h3 class="f-tit">${f.recebida ? 'O vinho que recebeste' : f.id ? 'Editar prenda' : 'Registar prenda'}</h3>
 
-      <div class="f-bloco">
+      ${f.recebida ? `<div class="f-bloco">
+        <p class="f-texto" style="margin-top:0">🎂 Os teus anos · <b>${fmtData(f.data)}</b>${f.id ? ` · deu-ta o <b>${esc(f.responsavel)}</b>` : ''}</p>
+        ${f.id ? '' : `<label class="campo"><span>Quem ta deu</span><select id="f-resp">${opts(f.responsavel, f.aniversariante)}</select></label>`}
+        <p class="sec-nota" style="margin:0">Só o vinho: ${f.id ? 'as contas desta prenda não mudam.' : 'a prenda fica entregue e saldada, sem contas para ninguém.'}</p>
+      </div>` : `<div class="f-bloco">
         ${AC.admin ? `
           <div class="grelha2">
             <label class="campo"><span>Faz anos</span><select id="f-aniv" onchange="lerForm();_formMudouAniv()">${opts(f.aniversariante)}</select></label>
@@ -986,7 +1064,7 @@ function folhaForm() {
             <input id="f-dividir" type="text" inputmode="decimal" autocomplete="off" value="${_formDividirManual() ? esc(f.dividir) : (_formValor() ? numTxt(_formDividirAuto()) : '')}" oninput="_form.dividirManual=true;lerForm();_formAtualizarQuota()"></label>
         </div>
         <p class="f-quota" id="f-quota">${_formQuotaTexto(n)}</p>
-      </div>
+      </div>`}
 
       <div class="f-bloco">
         <h4 class="f-sec">A garrafa</h4>
@@ -1009,7 +1087,7 @@ function folhaForm() {
           ${campoV('preco_medio', 'Preço mercado', 'text', 'inputmode="decimal" autocomplete="off"')}
           ${campoV('vivino_nota', 'Nota Vivino', 'text', 'inputmode="decimal" autocomplete="off"')}
         </div>
-        ${campoV('loja', 'Comprado em', 'text', 'placeholder="loja, site…"')}
+        ${f.recebida ? '' : campoV('loja', 'Comprado em', 'text', 'placeholder="loja, site…"')}
         <details class="mais"${v.notas_prova || v.resumo || v.teor ? ' open' : ''}><summary>Mais sobre o vinho</summary>
           <div class="grelha2">${campoV('teor', 'Álcool (%)', 'text', 'inputmode="decimal" autocomplete="off"')}${campoV('estagio', 'Estágio')}</div>
           ${campoV('vivino_url', 'Link Vivino', 'url')}
@@ -1020,7 +1098,7 @@ function folhaForm() {
         </details>
       </div>
 
-      <div class="f-bloco">
+      ${f.recebida ? '' : `<div class="f-bloco">
         <h4 class="f-sec">Quem divide <small>(${n})</small></h4>
         <p class="sec-nota">Todos menos quem faz anos. Tira quem não entrou nesta.</p>
         <div class="chips quem">${amigos.filter(a => a.nome !== f.aniversariante && (a.ativo || f.participantes.includes(a.nome))).map(a => {
@@ -1030,12 +1108,12 @@ function folhaForm() {
         ${folhaFormPagos()}
       </div>
 
-      <label class="campo"><span>Notas</span><textarea id="f-notas" rows="2" placeholder="opcional">${esc(f.notas)}</textarea></label>
+      <label class="campo"><span>Notas</span><textarea id="f-notas" rows="2" placeholder="opcional">${esc(f.notas)}</textarea></label>`}
 
       <div class="f-acoes">
-        ${f.id ? `<button class="btn perigo-ghost" onclick="apagarEvento(${f.id})">Apagar</button>` : ''}
+        ${f.id && !f.recebida ? `<button class="btn perigo-ghost" onclick="apagarEvento(${f.id})">Apagar</button>` : ''}
         <button class="btn ghost" onclick="_procuraRelatorio='';fecharFolha()">Cancelar</button>
-        <button class="btn prim" id="btn-guardar" onclick="guardarEvento()">Guardar</button>
+        <button class="btn prim" id="btn-guardar" onclick="${f.recebida ? 'guardarRecebida()' : 'guardarEvento()'}">Guardar</button>
       </div>`;
 }
 /* QUEM JÁ PAGOU — marca-se AQUI, no mesmo gesto de registar, e é gravado
