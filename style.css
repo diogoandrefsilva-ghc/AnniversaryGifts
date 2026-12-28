@@ -250,8 +250,11 @@ html.a-escrever .tabbar { display: none; }
 .pg-recusado .tb-n { text-decoration: line-through; color: var(--mu); }
 
 .cartao.grupo { padding: 0; overflow: hidden; margin-bottom: 12px; }
-.gr-cab { width: 100%; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; background: var(--pri-lt); border: none; padding: 11px 16px; text-align: left; cursor: pointer; font-size: 14.5px; color: var(--pri-dk); }
-.gr-cab span { margin-left: auto; font-size: 13px; color: var(--mu); font-weight: 700; }
+.gr-cab { width: 100%; display: flex; align-items: center; gap: 10px; background: var(--pri-lt); border: none; padding: 11px 16px; text-align: left; cursor: pointer; font-size: 15.5px; color: var(--pri-dk); }
+.gr-quem { flex: 1; min-width: 0; line-height: 1.25; }
+.gr-quem small { display: block; font-size: 13px; margin-top: 2px; }
+.gr-data { white-space: nowrap; }
+.gr-tot { flex-shrink: 0; font-weight: 800; color: var(--ok); }
 .gr-l { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--bo); }
 .gr-n { flex: 1; font-weight: 700; }
 .gr-v { color: var(--dg); font-weight: 800; }
