@@ -647,8 +647,15 @@ function renderDividas() {
     html += ids.map(id => {
         const ev = eventoPorId(id);
         if (!ev) return '';
-        return `<div class="cartao grupo"><button class="gr-cab" onclick="abrirEvento(${id})">🎂 <b>${esc(ev.aniversariante)}</b> · ${fmtData(ev.data)}<span>pago por ${esc(ev.responsavel)} ›</span></button>` +
-            porEv[id].map(d => `<div class="gr-l">${avatar(d.devedor)}<span class="gr-n">${esc(d.devedor)}${d.devedor === AC.eu ? ' (tu)' : ''}</span>
+        // Em destaque quem RECEBE (pagou a garrafa), não quem fez anos: com o
+        // aniversariante a negrito parecia que era a ele que se devia.
+        const ds = porEv[id], credor = ds[0].credor;
+        const titulo = credor === AC.eu ? '<b>Devem-te a ti</b>'
+            : `${ds.length > 1 ? 'Devem' : ds[0].devedor === AC.eu ? 'Deves' : 'Deve'} ao <b>${esc(credor)}</b>`;
+        return `<div class="cartao grupo"><button class="gr-cab" onclick="abrirEvento(${id})">${avatar(credor)}
+              <span class="gr-quem">${titulo}<small>pela prenda do ${esc(ev.aniversariante)} · <span class="gr-data">${fmtData(ev.data)}</span></small></span>
+              <span class="gr-tot">${eur(ds.reduce((s, d) => s + d.saldo, 0))} ›</span></button>` +
+            ds.map(d => `<div class="gr-l">${avatar(d.devedor)}<span class="gr-n">${esc(d.devedor)}${d.devedor === AC.eu ? ' (tu)' : ''}</span>
               ${d.por_confirmar > 0 ? '<span class="pill espera">⏳</span>' : ''}
               <b class="gr-v">${eur(d.saldo)}</b>
               ${d.devedor === AC.eu && !(d.por_confirmar > 0) ? `<button class="btn mini prim" onclick="declararPagamento(${id})">Já paguei</button>` : ''}
