@@ -373,6 +373,73 @@ BEGIN
 END;
 $$;
 
+-- "O vinho que recebi" — quem faz anos regista a garrafa que lhe deram,
+-- quando quem a deu não usa a app (28/12/2026). SÓ o vinho: sem preço, e por
+-- isso sem dívidas — a view `dividas` não gera linhas, é como se estivesse
+-- saldada. Nasce `entregue` (já a tem), na data dos anos desse ano, com
+-- quem ELE diz que lha deu: o servidor não confere com o sorteio, porque um
+-- "não foi esse" dizia-lhe quem o tirou. Se a prenda já existe, só mexe no
+-- vinho, e só se ainda não tiver nenhum ou se foi ele que a registou — a
+-- ficha que o comprador escreveu é do comprador.
+CREATE OR REPLACE FUNCTION anniversarygifts.registar_recebida(
+  p_ano integer, p_responsavel text, p_vinho jsonb
+) RETURNS bigint
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = anniversarygifts, public
+AS $$
+DECLARE
+  v_eu   text := anniversarygifts.eu();
+  a      anniversarygifts.amigos%ROWTYPE;
+  r      anniversarygifts.eventos%ROWTYPE;
+  v_data date;
+  v_id   bigint;
+BEGIN
+  IF v_eu IS NULL THEN RAISE EXCEPTION 'A tua conta não está ligada a nenhum amigo.'; END IF;
+  IF p_ano IS NULL THEN RAISE EXCEPTION 'Falta o ano.'; END IF;
+  IF p_vinho IS NULL OR jsonb_typeof(p_vinho) <> 'object' OR length(p_vinho::text) > 20000 THEN
+    RAISE EXCEPTION 'Ficha do vinho inválida.';
+  END IF;
+  IF btrim(coalesce(p_vinho ->> 'nome', '')) = '' THEN RAISE EXCEPTION 'Falta o nome do vinho.'; END IF;
+
+  SELECT * INTO r FROM anniversarygifts.eventos WHERE aniversariante = v_eu AND ano = p_ano FOR UPDATE;
+  IF FOUND THEN
+    IF r.estado <> 'entregue' THEN
+      RAISE EXCEPTION 'A tua prenda já está na app — carrega em "Já recebi a prenda".';
+    END IF;
+    IF NOT coalesce(btrim(coalesce(r.vinho ->> 'nome', '')) = ''
+                    OR lower(r.criado_por) = anniversarygifts.meu_email(), false) THEN
+      RAISE EXCEPTION 'O vinho desta prenda já foi registado por quem ta deu.';
+    END IF;
+    UPDATE anniversarygifts.eventos
+       SET vinho = p_vinho, atualizado_por = anniversarygifts.meu_email(), atualizado_em = now()
+     WHERE id = r.id;
+    RETURN r.id;
+  END IF;
+
+  SELECT * INTO a FROM anniversarygifts.amigos WHERE nome = v_eu;
+  IF a.dia IS NULL THEN RAISE EXCEPTION 'Falta a tua data de anos — pede ao admin.'; END IF;
+  v_data := anniversarygifts.data_anos(a.dia, a.mes, p_ano);
+  IF v_data > (now() AT TIME ZONE 'Europe/Lisbon')::date THEN
+    RAISE EXCEPTION 'Os teus anos de % ainda não chegaram.', p_ano;
+  END IF;
+  IF p_responsavel IS NULL OR p_responsavel = v_eu
+     OR NOT EXISTS (SELECT 1 FROM anniversarygifts.amigos WHERE nome = p_responsavel) THEN
+    RAISE EXCEPTION 'Falta dizer quem ta deu.';
+  END IF;
+  BEGIN
+    INSERT INTO anniversarygifts.eventos
+      (aniversariante, data, responsavel, participantes, estado, vinho, criado_por, atualizado_por)
+    SELECT v_eu, v_data, p_responsavel, array_agg(x.nome ORDER BY x.nome), 'entregue', p_vinho,
+           anniversarygifts.meu_email(), anniversarygifts.meu_email()
+      FROM anniversarygifts.amigos x
+     WHERE x.nome <> v_eu AND (x.ativo OR x.nome = p_responsavel)
+    RETURNING id INTO v_id;
+  EXCEPTION WHEN unique_violation THEN
+    RAISE EXCEPTION 'A tua prenda de % já está registada.', p_ano;
+  END;
+  RETURN v_id;
+END;
+$$;
+
 -- "Já paguei" — declarado por quem deve (ou pelo admin em nome de alguém).
 CREATE OR REPLACE FUNCTION anniversarygifts.declarar_pagamento(
   p_evento bigint, p_valor numeric, p_devedor text DEFAULT NULL, p_nota text DEFAULT NULL

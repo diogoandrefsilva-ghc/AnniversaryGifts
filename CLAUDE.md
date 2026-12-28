@@ -75,7 +75,7 @@ schema **`anniversarygifts`**.
 - **Escritas em `eventos` e `pagamentos` só por RPC SECURITY DEFINER**
   (`guardar_evento`, `apagar_evento`, `declarar_pagamento`,
   `registar_recebido`, `resolver_pagamento`, `anular_pagamento`,
-  `marcar_pago`, `receber_prenda`). As regras
+  `marcar_pago`, `receber_prenda`, `registar_recebida`). As regras
   vivem lá, num sítio só. Resumo: regista/edita a prenda **quem compra ou o
   admin**; quem compra não muda o aniversariante nem passa a
   responsabilidade (isso é do admin); declara quem deve; aceita/recusa quem
@@ -260,6 +260,16 @@ outros passam a ver essa informação."
   surpresa em dezembro. O botão está na folha da prenda assim que ela é
   registada, e no Início só a partir do dia (antes era convidar a
   espreitar). Pergunta sempre primeiro, porque mostra logo a garrafa.
+- **Quem recebeu pode registar o vinho — e só o vinho** (28/12/2026,
+  a pedido do dono: há quem compre a garrafa e nunca abra a app). Chegado o
+  dia e sem prenda registada, a linha dele em Início › Por registar tem
+  "Registar": o mesmo formulário com `_form.recebida` (o ano) a esconder
+  preço, divisão, pagamentos e notas, gravado pela `registar_recebida`.
+  Nasce `entregue` e **sem preço — logo sem dívidas: vale como saldada**. Quem
+  a deu é ele que diz (o ciclo propõe; o sorteio não, e o servidor não
+  confere: um "não foi esse" revelava o par). Numa prenda que já existe só
+  mexe no vinho, e só se estiver vazio ou se foi ele que a registou
+  (`criado_por`). Quem comprou e o admin continuam a poder editá-la.
 - Sítio novo que leia prendas = lê a `eventos_v`, nunca a `eventos`. As
   Edge Functions leem a tabela com a service role e **não podem pôr o vinho
   num aviso** que chegue a quem faz anos.
